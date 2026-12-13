@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>碳循環箱型模型｜碳庫、通量與氣候回饋</title>
+<style>
+:root{--bg:#101a12;--panel:#18261a;--panel2:#1f3322;--ink:#e9f4ea;--mut:#a4bfa6;--acc:#6fd67e;--acc2:#ffb347;--acc3:#4fc3e8;--bad:#ff7a7a;--line:#2e4a32}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{padding:20px 16px 6px;max-width:1100px;margin:auto}
+h1{margin:0 0 4px;font-size:1.55rem}
+.sub{color:var(--mut);margin:0}
+main{max-width:1100px;margin:auto;padding:12px 16px 30px;display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{margin:0 0 10px;font-size:1.05rem;color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font-size:.92rem}
+button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px}
+.ctl label{display:flex;justify-content:space-between;font-size:.9rem;color:var(--mut)}
+.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px}
+.check{display:flex;align-items:center;gap:8px;font-size:.95rem;padding:5px 0}
+.check input{width:18px;height:18px;accent-color:var(--acc)}
+canvas{width:100%;height:auto;display:block;background:#0b140c;border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--mut);margin-top:8px}
+.sw{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel2);border-radius:10px;padding:10px}
+.stat .k{font-size:.8rem;color:var(--mut)}
+.stat .v{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .u{font-size:.78rem;color:var(--mut)}
+.note{color:var(--mut);font-size:.9rem}
+.note b{color:var(--ink)}
+.warn{border-left:4px solid var(--acc2);padding:8px 12px;background:#2a2113;border-radius:0 10px 10px 0;font-size:.9rem}
+footer{max-width:1100px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:.83rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+code{background:#0b140c;padding:1px 6px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+<h1>🌍 碳循環箱型模型</h1>
+<p class="sub">大氣、海洋表層、深海、植被、土壤五個碳庫（GtC）以通量方程式耦合，1850–2100 年：排放情境如何推升 CO₂ 濃度與溫度，回饋又如何放大或緩衝。</p>
+</header>
+<main>
+<section class="card">
+<h2>排放情境（2025 年後；此前為近似歷史排放）</h2>
+<div class="presets" id="presets">
+<button data-preset="high">🔥 高排放</button>
+<button data-preset="mid">📈 中排放</button>
+<button data-preset="netzero">🎯 2050 淨零</button>
+<button data-preset="zero">🛑 立即零排放</button>
+<button data-preset="constant">➖ 維持現況</button>
+<button data-preset="negative">🌱 大規模負排放</button>
+</div>
+<div class="grid" style="margin-top:10px">
+<div class="ctl"><label>2100 年排放量（自訂線性路徑） <b><span id="v-customEnd"></span> GtC/年</b></label><input type="range" id="customEnd" min="-10" max="25" step="0.5"></div>
+<div class="ctl"><label>氣候敏感度 ECS <b><span id="v-ecs"></span> °C</b></label><input type="range" id="ecs" min="1.5" max="4.5" step="0.1"></div>
+<div class="ctl"><label>溫度反應時間常數 τ <b><span id="v-tau"></span> 年</b></label><input type="range" id="tau" min="3" max="60" step="1"></div>
+</div>
+<p class="note">拖動「2100 年排放量」滑桿即切換為自訂情境：排放自 2025 年的約 11 GtC/年線性變化至該值。ECS = CO₂ 加倍時平衡溫度上升；IPCC AR6 最佳估計約 3 °C（可能範圍 2.5–4 °C）。</p>
+</section>
+
+<section class="card">
+<h2>回饋開關</h2>
+<div class="grid">
+<label class="check"><input type="checkbox" id="fert"> CO₂ 施肥效應（植被淨初級生產隨 CO₂ 上升）</label>
+<label class="check"><input type="checkbox" id="q10"> 土壤呼吸 Q₁₀（暖化加速土壤碳釋放）</label>
+<label class="check"><input type="checkbox" id="revelle"> 海洋 Revelle 緩衝（表層海水吸收能力遞減）</label>
+<label class="check"><input type="checkbox" id="solub"> 海洋溶解度下降（暖化使海水釋出 CO₂）</label>
+<label class="check"><input type="checkbox" id="permafrost"> 永凍層融化釋碳（隨溫度線性增加）</label>
+</div>
+<div class="grid">
+<div class="ctl"><label>施肥強度 β <b id="v-beta"></b></label><input type="range" id="beta" min="0" max="0.8" step="0.05"></div>
+<div class="ctl"><label>Q₁₀ 值 <b id="v-q10val"></b></label><input type="range" id="q10val" min="1" max="3.5" step="0.1"></div>
+<div class="ctl"><label>永凍層釋碳係數 <b><span id="v-pfRate"></span> GtC/年/°C</b></label><input type="range" id="pfRate" min="0" max="2" step="0.1"></div>
+</div>
+</section>
+
+<section class="card">
+<h2>大氣 CO₂ 濃度與全球溫度異常</h2>
+<canvas id="chart" width="1000" height="440"></canvas>
+<div class="legend">
+<span><span class="sw" style="background:#ffb347"></span>CO₂ 濃度（ppm，左軸）</span>
+<span><span class="sw" style="background:#ff7a7a"></span>溫度異常 ΔT（°C，右軸，相對工業化前）</span>
+<span><span class="sw" style="background:#6fd67e"></span>年排放量（GtC/年，柱）</span>
+</div>
+</section>
+
+<section class="card">
+<h2>各碳庫存量變化（相對 1850 年，GtC）</h2>
+<canvas id="chartStocks" width="1000" height="340"></canvas>
+<div class="legend">
+<span><span class="sw" style="background:#ffb347"></span>大氣</span>
+<span><span class="sw" style="background:#4fc3e8"></span>海洋表層</span>
+<span><span class="sw" style="background:#2e7fb8"></span>深海</span>
+<span><span class="sw" style="background:#6fd67e"></span>植被</span>
+<span><span class="sw" style="background:#c98a4b"></span>土壤</span>
+</div>
+</section>
+
+<section class="card">
+<h2>關鍵指標</h2>
+<div class="stats" id="stats"></div>
+</section>
+
+<section class="card">
+<h2>碳庫與通量（選定年份）</h2>
+<div class="ctl"><label>檢視年份 <b id="v-viewYear"></b></label><input type="range" id="viewYear" min="1850" max="2100" step="1"></div>
+<table>
+<thead><tr><th>碳庫</th><th>1850 年存量 (GtC)</th><th>選定年存量 (GtC)</th><th>變化 (GtC)</th></tr></thead>
+<tbody id="stockTable"></tbody>
+</table>
+<p class="note" id="fluxNote"></p>
+</section>
+
+<section class="card">
+<h2>模型說明（簡化與假設）</h2>
+<p class="note"><b>碳庫（工業化前）</b>：大氣 590（278 ppm × 2.123 GtC/ppm）、海洋表層 900、深海 37,100、植被 550、土壤 1,500 GtC，量級取自 IPCC 碳循環圖。<b>通量</b>：淨初級生產 60、凋落物 60、土壤呼吸 60、大氣↔海洋表層毛交換各 80、表層↔深海混合各 45 GtC/年，工業化前恰好平衡；之後以供體控制（donor-controlled）速率隨存量與回饋變化，RK4 積分（dt=0.05 年）。<b>溫度</b>：輻射強迫 F=5.35·ln(CO₂/278) W/m²，單箱能量平衡 C·dT/dt=F−λT，λ=3.71/ECS。<b>排放</b>：1850–2025 為含土地利用的近似歷史值（分段線性），其後依情境。</p>
+<p class="note"><b>未包含</b>：甲烷與其他溫室氣體、氣溶膠、海洋生物泵細節、冰蓋與海平面、區域差異、碳庫空間分布、氣候—碳回饋的完整非線性。深海存量巨大，圖中以「相對變化」呈現。</p>
+<div class="warn">⚠️ 這是<b>教學用五箱簡化模型</b>，不是 IPCC 等級的地球系統模式；數值僅供理解量級與回饋方向，<b>不可作為氣候預測或政策依據</b>。</div>
+</section>
+</main>
+<footer>
+<p>免責聲明：本頁為非營利教育用途之簡化模擬，情境與結果均為示意，不構成氣候預測、投資或政策建議。所有計算皆在本機瀏覽器完成，不蒐集任何資料。</p>
+</footer>
+
+<script>
+'use strict';
+var GTC_PER_PPM=2.123, PPM0=278;
+var BOX0={atm:590,osurf:900,odeep:37100,veg:550,soil:1500}; // GtC, 工業化前
+var BOX_NAMES={atm:'大氣',osurf:'海洋表層',odeep:'深海',veg:'植被',soil:'土壤'};
+var HISTORY=[[1850,0.5],[1900,1.2],[1950,2.5],[1970,4.5],[1990,6.5],[2005,8.5],[2015,10.0],[2025,11.0]]; // GtC/年 近似（含土地利用）
+var START=1850, END=2100, SPLIT=2025;
+
+function histEmissions(t){
+  if(t<=HISTORY[0][0])return HISTORY[0][1];
+  for(var i=1;i<HISTORY.length;i++){
+    if(t<=HISTORY[i][0]){
+      var a=HISTORY[i-1],b=HISTORY[i];
+      return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0]);
+    }
+  }
+  return HISTORY[HISTORY.length-1][1];
+}
+function scenarioEmissions(t,scenario,customEnd){
+  if(t<=SPLIT)return histEmissions(t);
+  var e0=11, x=t-SPLIT;
+  switch(scenario){
+    case 'high': return e0+0.12*x;                                  // 2100 約 20
+    case 'mid': return t<=2035? e0+0.1*x : 12-(12-4)*(t-2035)/65;   // 2035 見頂 12 -> 2100 為 4
+    case 'netzero': return t<=2050? e0*(2050-t)/25 : 0;
+    case 'zero': return 0;
+    case 'constant': return e0;
+    case 'negative': return t<=2050? e0*(2050-t)/25 : -5;
+    case 'custom': return e0+(customEnd-e0)*x/(END-SPLIT);
+    default: return e0;
+  }
+}
+function ppmOf(atmGtC){return atmGtC/GTC_PER_PPM;}
+function forcing(ppm){return 5.35*Math.log(ppm/PPM0);} // W/m2
+function eqTemp(ppm,ecs){return ecs*Math.log(ppm/PPM0)/Math.log(2);}
+
+var DEFAULTS={scenario:'mid',customEnd:0,ecs:3.0,tau:15,fert:true,q10:true,revelle:true,solub:true,permafrost:false,
+  beta:0.45,q10val:2.0,pfRate:0.5,viewYear:2100};
+
+// 狀態向量 y=[atm,osurf,odeep,veg,soil,T,cumEmissions]
+function derivatives(t,y,p){
+  var A=y[0],OS=y[1],OD=y[2],V=y[3],SO=y[4],T=y[5];
+  var E=scenarioEmissions(t,p.scenario,p.customEnd);
+  var npp=60*(p.fert?1+p.beta*Math.log(Math.max(A,1)/BOX0.atm):1);
+  var litter=V*(60/BOX0.veg);
+  var soilResp=SO*(60/BOX0.soil)*(p.q10?Math.pow(p.q10val,T/10):1);
+  var pf=p.permafrost?p.pfRate*Math.max(0,T):0;              // 土壤 -> 大氣
+  pf=Math.min(pf,SO);                                        // 不超過土壤存量（速率上限）
+  var atmToOs=80*(A/BOX0.atm);
+  var revExp=p.revelle?7:1;
+  var osToAtm=80*Math.pow(Math.max(OS,1)/BOX0.osurf,revExp)*(p.solub?1+0.02*T:1);
+  var osToOd=45*(OS/BOX0.osurf);
+  var odToOs=45*(OD/BOX0.odeep);
+  var F=forcing(ppmOf(Math.max(A,1)));
+  var lambda=3.71/p.ecs, C=lambda*p.tau;
+  var dT=(F-lambda*T)/C;
+  return{
+    d:[E -npp +soilResp +pf -atmToOs +osToAtm,
+       atmToOs -osToAtm -osToOd +odToOs,
+       osToOd -odToOs,
+       npp -litter,
+       litter -soilResp -pf,
+       dT, E],
+    fluxes:{emissions:E,npp:npp,litter:litter,soilResp:soilResp,permafrost:pf,
+      atmToOs:atmToOs,osToAtm:osToAtm,osToOd:osToOd,odToOs:odToOs,forcing:F}
+  };
+}
+function simulate(p){
+  p=Object.assign({},DEFAULTS,p||{});
+  var dt=0.05, y=[BOX0.atm,BOX0.osurf,BOX0.odeep,BOX0.veg,BOX0.soil,0,0];
+  var years=[],rec={};
+  function record(t){
+    var yr=Math.round(t);
+    if(rec[yr])return;
+    var fl=derivatives(t,y,p).fluxes;
+    rec[yr]={year:yr,atm:y[0],osurf:y[1],odeep:y[2],veg:y[3],soil:y[4],temp:y[5],
+      cumEmissions:y[6],ppm:ppmOf(y[0]),emissions:fl.emissions,fluxes:fl,
+      total:y[0]+y[1]+y[2]+y[3]+y[4]};
+    years.push(yr);
+  }
+  record(START);
+  var steps=Math.round((END-START)/dt);
+  for(var s=0;s<steps;s++){
+    var t=START+s*dt;
+    var k1=derivatives(t,y,p).d;
+    var y2=y.map(function(v,i){return v+k1[i]*dt/2;});
+    var k2=derivatives(t+dt/2,y2,p).d;
+    var y3=y.map(function(v,i){return v+k2[i]*dt/2;});
+    var k3=derivatives(t+dt/2,y3,p).d;
+    var y4=y.map(function(v,i){return v+k3[i]*dt;});
+    var k4=derivatives(t+dt,y4,p).d;
+    y=y.map(function(v,i){return v+dt*(k1[i]+2*k2[i]+2*k3[i]+k4[i])/6;});
+    var t2=t+dt;
+    if(Math.abs(t2-Math.round(t2))<1e-9)record(t2);
+  }
+  var total0=BOX0.atm+BOX0.osurf+BOX0.odeep+BOX0.veg+BOX0.soil;
+  var r2025=rec[2025], rEnd=rec[END];
+  // 空氣中留存比例：大氣增量 / 累積排放（2025 後另計）
+  var cumPost=rEnd.cumEmissions-r2025.cumEmissions;
+  return{params:p,years:years,byYear:rec,total0:total0,
+    ppm2025:r2025.ppm,temp2025:r2025.temp,ppm2100:rEnd.ppm,temp2100:rEnd.temp,
+    cumEmissions2100:rEnd.cumEmissions,cumPost2025:cumPost,
+    airbornePost:cumPost>1?(rEnd.atm-r2025.atm)/cumPost:null,
+    oceanGain2100:(rEnd.osurf-BOX0.osurf)+(rEnd.odeep-BOX0.odeep),
+    landGain2100:(rEnd.veg-BOX0.veg)+(rEnd.soil-BOX0.soil),
+    massError:rEnd.total-(total0+rEnd.cumEmissions)};
+}
+
+// ---- UI ----
+var state=Object.assign({},DEFAULTS);
+var lastResult=null;
+function $(id){return document.getElementById(id);}
+var NUM=['customEnd','ecs','tau','beta','q10val','pfRate','viewYear'];
+var CHK=['fert','q10','revelle','solub','permafrost'];
+function syncInputs(){
+  NUM.forEach(function(k){$(k).value=state[k];});
+  CHK.forEach(function(k){$(k).checked=!!state[k];});
+  document.querySelectorAll('#presets button').forEach(function(b){
+    b.classList.toggle('on',b.dataset.preset===state.scenario);
+  });
+}
+function fmt(v,d){return v.toLocaleString('zh-Hant',{maximumFractionDigits:d===undefined?1:d,minimumFractionDigits:0});}
+function render(){
+  $('v-customEnd').textContent=fmt(state.customEnd,1);
+  $('v-ecs').textContent=fmt(state.ecs,1);
+  $('v-tau').textContent=fmt(state.tau,0);
+  $('v-beta').textContent=fmt(state.beta,2);
+  $('v-q10val').textContent=fmt(state.q10val,1);
+  $('v-pfRate').textContent=fmt(state.pfRate,1);
+  $('v-viewYear').textContent=state.viewYear;
+  var r=simulate(state); lastResult=r;
+  drawMain(r); drawStocks(r);
+  var cards=[
+    ['2025 年 CO₂',fmt(r.ppm2025,0),'ppm（ΔT '+fmt(r.temp2025,2)+' °C）'],
+    ['2100 年 CO₂',fmt(r.ppm2100,0),'ppm'],
+    ['2100 年升溫',fmt(r.temp2100,2),'°C（相對工業化前）'],
+    ['累積排放 1850–2100',fmt(r.cumEmissions2100,0),'GtC'],
+    ['海洋累積吸收',fmt(r.oceanGain2100,0),'GtC（表層+深海）'],
+    ['陸地累積吸收',fmt(r.landGain2100,0),'GtC（植被+土壤）'],
+    ['2025 後空氣留存比',r.airbornePost===null?'—':fmt(r.airbornePost*100,0),'%（大氣增量/排放）'],
+    ['質量守恆誤差',r.massError.toExponential(1),'GtC（應≈0）']
+  ];
+  $('stats').innerHTML=cards.map(function(c){
+    return '<div class="stat"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div><div class="u">'+c[2]+'</div></div>';
+  }).join('');
+  var rec=r.byYear[state.viewYear]||r.byYear[END];
+  $('stockTable').innerHTML=Object.keys(BOX0).map(function(k){
+    var d=rec[k]-BOX0[k];
+    return '<tr><td>'+BOX_NAMES[k]+'</td><td>'+fmt(BOX0[k],0)+'</td><td>'+fmt(rec[k],0)+'</td><td>'+(d>=0?'+':'')+fmt(d,0)+'</td></tr>';
+  }).join('');
+  var f=rec.fluxes;
+  $('fluxNote').innerHTML='<b>'+rec.year+' 年通量（GtC/年）</b>：排放 '+fmt(f.emissions,1)+
+    '、淨初級生產 '+fmt(f.npp,1)+'、土壤呼吸 '+fmt(f.soilResp,1)+
+    '、大氣→海洋表層 '+fmt(f.atmToOs,1)+'、海洋表層→大氣 '+fmt(f.osToAtm,1)+
+    '（淨海洋吸收 '+fmt(f.atmToOs-f.osToAtm,1)+'）、表層→深海 '+fmt(f.osToOd,1)+
+    '、深海→表層 '+fmt(f.odToOs,1)+(f.permafrost>0?'、永凍層釋碳 '+fmt(f.permafrost,2):'')+
+    '。輻射強迫 '+fmt(f.forcing,2)+' W/m²。';
+}
+function frame(ctx,W,H,pad){
+  ctx.strokeStyle='#2e4a32';ctx.fillStyle='#a4bfa6';ctx.font='20px system-ui';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,H-pad.b);ctx.lineTo(W-pad.r,H-pad.b);ctx.stroke();
+  [1850,1900,1950,2000,2025,2050,2100].forEach(function(yr){
+    var x=pad.l+(W-pad.l-pad.r)*(yr-START)/(END-START);
+    ctx.fillText(String(yr),x-22,H-pad.b+26);
+  });
+  var x25=pad.l+(W-pad.l-pad.r)*(SPLIT-START)/(END-START);
+  ctx.strokeStyle='rgba(255,179,71,.5)';ctx.setLineDash([6,6]);
+  ctx.beginPath();ctx.moveTo(x25,pad.t);ctx.lineTo(x25,H-pad.b);ctx.stroke();ctx.setLineDash([]);
+}
+function drawMain(r){
+  var cv=$('chart'); if(!cv||!cv.getContext)return;
+  var ctx=cv.getContext('2d'); if(!ctx)return;
+  var W=cv.width,H=cv.height,pad={l:74,r:74,t:36,b:44};
+  ctx.clearRect(0,0,W,H); frame(ctx,W,H,pad);
+  var ppmMax=0,tempMax=0,eMax=0;
+  r.years.forEach(function(yr){var a=r.byYear[yr];
+    ppmMax=Math.max(ppmMax,a.ppm);tempMax=Math.max(tempMax,a.temp);eMax=Math.max(eMax,a.emissions);});
+  ppmMax=Math.max(ppmMax*1.1,450); tempMax=Math.max(tempMax*1.15,1.5); eMax=Math.max(eMax,12);
+  var X=function(yr){return pad.l+(W-pad.l-pad.r)*(yr-START)/(END-START);};
+  var Yp=function(v){return H-pad.b-(H-pad.t-pad.b)*v/ppmMax;};
+  var Yt=function(v){return H-pad.b-(H-pad.t-pad.b)*v/tempMax;};
+  ctx.font='20px system-ui';
+  for(var i=0;i<=4;i++){
+    var y=pad.t+(H-pad.t-pad.b)*i/4;
+    ctx.strokeStyle='rgba(46,74,50,.45)';ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y);ctx.stroke();
+    ctx.fillStyle='#ffb347';ctx.fillText(fmt(ppmMax*(1-i/4),0),14,y+6);
+    ctx.fillStyle='#ff7a7a';ctx.fillText(fmt(tempMax*(1-i/4),1),W-pad.r+12,y+6);
+  }
+  ctx.fillStyle='#ffb347';ctx.fillText('ppm',pad.l,pad.t-10);
+  ctx.fillStyle='#ff7a7a';ctx.fillText('ΔT °C',W-pad.r-8,pad.t-10);
+  // 排放柱
+  var bw=(W-pad.l-pad.r)/(END-START);
+  ctx.fillStyle='rgba(111,214,126,.4)';
+  r.years.forEach(function(yr){
+    var e=r.byYear[yr].emissions, h=(H-pad.t-pad.b)*0.35*Math.max(0,e)/eMax;
+    if(e<0){ctx.fillStyle='rgba(79,195,232,.55)';ctx.fillRect(X(yr),H-pad.b,bw,Math.min(30,-e*4));ctx.fillStyle='rgba(111,214,126,.4)';}
+    else ctx.fillRect(X(yr),H-pad.b-h,Math.max(1,bw-0.5),h);
+  });
+  function line(get,Y,color){
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();
+    r.years.forEach(function(yr,idx){
+      var px=X(yr),py=Y(get(r.byYear[yr]));
+      if(idx===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    });
+    ctx.stroke();
+  }
+  line(function(a){return a.ppm;},Yp,'#ffb347');
+  line(function(a){return a.temp;},Yt,'#ff7a7a');
+}
+function drawStocks(r){
+  var cv=$('chartStocks'); if(!cv||!cv.getContext)return;
+  var ctx=cv.getContext('2d'); if(!ctx)return;
+  var W=cv.width,H=cv.height,pad={l:84,r:24,t:36,b:44};
+  ctx.clearRect(0,0,W,H); frame(ctx,W,H,pad);
+  var keys=['atm','osurf','odeep','veg','soil'];
+  var colors={atm:'#ffb347',osurf:'#4fc3e8',odeep:'#2e7fb8',veg:'#6fd67e',soil:'#c98a4b'};
+  var mx=10,mn=0;
+  r.years.forEach(function(yr){keys.forEach(function(k){
+    var d=r.byYear[yr][k]-BOX0[k]; mx=Math.max(mx,d); mn=Math.min(mn,d);});});
+  mx*=1.1; mn*=1.1;
+  var X=function(yr){return pad.l+(W-pad.l-pad.r)*(yr-START)/(END-START);};
+  var Y=function(v){return pad.t+(H-pad.t-pad.b)*(mx-v)/(mx-mn);};
+  ctx.font='20px system-ui';ctx.fillStyle='#a4bfa6';
+  [mx,0,mn].forEach(function(v){ctx.fillText(fmt(v,0),10,Y(v)+6);});
+  ctx.strokeStyle='rgba(233,244,234,.35)';ctx.beginPath();
+  ctx.moveTo(pad.l,Y(0));ctx.lineTo(W-pad.r,Y(0));ctx.stroke();
+  keys.forEach(function(k){
+    ctx.strokeStyle=colors[k];ctx.lineWidth=3;ctx.beginPath();
+    r.years.forEach(function(yr,idx){
+      var px=X(yr),py=Y(r.byYear[yr][k]-BOX0[k]);
+      if(idx===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    });
+    ctx.stroke();
+  });
+}
+NUM.forEach(function(k){$(k).addEventListener('input',function(e){
+  state[k]=+e.target.value;
+  if(k==='customEnd'){state.scenario='custom';syncInputs();}
+  render();
+});});
+CHK.forEach(function(k){$(k).addEventListener('change',function(e){state[k]=e.target.checked;render();});});
+document.querySelectorAll('#presets button').forEach(function(b){
+  b.addEventListener('click',function(){state.scenario=b.dataset.preset;syncInputs();render();});
+});
+syncInputs();render();
+
+window.__app={simulate:simulate,derivatives:derivatives,histEmissions:histEmissions,
+  scenarioEmissions:scenarioEmissions,ppmOf:ppmOf,forcing:forcing,eqTemp:eqTemp,
+  BOX0:BOX0,DEFAULTS:DEFAULTS,GTC_PER_PPM:GTC_PER_PPM,PPM0:PPM0,
+  getState:function(){return state;},getResult:function(){return lastResult;},
+  setState:function(p){state=Object.assign({},state,p);syncInputs();render();return lastResult;}};
+</script>
+</body>
+</html>
